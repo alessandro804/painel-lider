@@ -75,7 +75,7 @@
   //   aviso, e que o `qa_carimbos_coerentes` confere SETE carimbos e este e o
   //   OITAVO, fora da lista dele. Enquanto a lista nao for oito, so a S2 pega,
   //   e so quando alguem a roda.
-  var LEVA = 'v33k.3806-a-unica-quadrada-do-skc';
+  var LEVA = 'v33k.3809-a-loja-sem-conta-instrui';
   window.LC_ANUNCIO_NOVO_LEVA = LEVA;
 
   var API = '/api/anuncio-rascunhos';
@@ -1687,7 +1687,22 @@
       catAuto[canal] = {
         sugerida: primeira,
         outras: ((j && j.categorias) || []).slice(1, 6),
-        confereComOTitulo: (j && j.confirmadaPeloTexto !== false),
+        // ★★★★★ v33k.3807: TRÊS ESTADOS, E ANTES ERAM DOIS. Esta linha era
+        //   `j.confirmadaPeloTexto !== false`, e o backend devolve TRÊS
+        //   coisas: `true` (o título leva à categoria), `false` (não leva) e
+        //   AUSENTE (não deu para conferir, porque a busca por texto não
+        //   achou folha nenhuma).
+        //
+        // ★★★★ O `!== false` transformava "não sei" em "confere", que é a
+        //   afirmação mais forte das três, exatamente onde se sabe menos. A
+        //   tela ficava verde por falta de informação.
+        //
+        // ★★★ E O BACKEND NUNCA DISSE ISSO: o comentário dele diz *"sem folha
+        //   nenhuma casando, não há divergência: há silêncio, e silêncio não
+        //   é prova contra a sugestão do canal"*. Silêncio também não é prova
+        //   A FAVOR. Quem inventou a confirmação foi esta linha.
+        conferenciaDoTitulo: (j && j.confirmadaPeloTexto === true) ? 'confere'
+          : ((j && j.confirmadaPeloTexto === false) ? 'nao-confere' : 'nao-deu'),
       };
       marcarSujo();
     } catch (e) {
@@ -1774,13 +1789,23 @@
       // ═══════════════════════════════════════════════════════════════════
       + (function () {
         var ca = catAuto[atual];
-        if (!cat || !ca || !ca.sugerida || ca.confereComOTitulo !== false) return '';
+        if (!cat || !ca || !ca.sugerida) return '';
+        // ★★ v33k.3807: o estado "não deu para conferir" também fala, e com
+        //   texto próprio. Dizer "as palavras do título não levam a ela"
+        //   quando ninguém conferiu seria trocar uma afirmação sem base por
+        //   outra. São coisas diferentes e se corrigem igual: olhando.
+        var _est = ca.conferenciaDoTitulo;
+        if (_est !== 'nao-confere' && _est !== 'nao-deu') return '';
+        var _frase = (_est === 'nao-confere')
+          ? 'Esta categoria veio do próprio canal, e as palavras do título não levam a ela. '
+            + 'Vale conferir antes de seguir.'
+          : 'Esta categoria veio do próprio canal e não foi possível conferir se as palavras '
+            + 'do título levam a ela. Vale olhar antes de seguir.';
         var outras = (ca.outras || []).slice(0, 4);
         return '<div data-lc="cat-nao-bate" style="margin-top:10px;background:var(--lc-amber-bg,#fffbeb);'
           + 'border:1px solid var(--lc-amber-border,#fde68a);border-radius:10px;padding:10px 12px;'
           + 'font-size:12px;color:var(--lc-amber-ink,#92400e)">'
-          + 'Esta categoria veio do próprio canal, e as palavras do título não levam a ela. '
-          + 'Vale conferir antes de seguir.'
+          + _frase
           + (outras.length
             ? '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">'
               + outras.map(function (o) {
@@ -2146,6 +2171,22 @@
         + 'Carregando as taxas de cada canal...</p></div>';
     }
     var cfg = precoConfigAtual();
+    // ══════════════════════════════════════════════════════════════
+    // ★★★★ v33k.3808: NO DROPSHIPPING O CUSTO FIXO SAI, E SAI DA CONTA JUNTO.
+    //   Pedido dele em 09/12: *"Tirar o custo fixo apenas da exportação de
+    //   dropshipping. Das demais anúncio normal pode continuar"*.
+    //
+    // ★★★ TIRAR SÓ O CAMPO SERIA PIOR QUE DEIXAR: o motor soma
+    //   `custo + frete + custoFixo` (`lcPrecosPorCanal`), então um valor
+    //   gravado de outro dia seguiria entrando no preço sem ninguém poder
+    //   ver nem corrigir. Campo escondido com efeito é número invisível, e
+    //   número invisível foi o que custou a 2110 e a 3803.
+    //
+    // ★★ E NÃO MEXE NO PADRÃO GRAVADO DELE: o valor continua lá para o
+    //   anúncio normal e para a calculadora. O que muda é esta conta.
+    // ══════════════════════════════════════════════════════════════
+    var ehDrop = !!(estado.dados && estado.dados.modoDrop);
+    if (ehDrop) cfg = Object.assign({}, cfg, { custoFixo: 0 });
     var custo = custoAtual();
     var margem = (cfg.margem == null) ? 20 : Number(cfg.margem);
     var precos = window.lcPrecosPorCanal(canais, { custo: custo, margem: margem, config: cfg });
@@ -2187,7 +2228,7 @@
         : '<div style="border:1px dashed var(--lc-border-2);border-radius:10px;padding:16px;margin-bottom:16px;'
           + 'font-size:13px;color:var(--lc-muted)">Informe o custo acima e os preços de cada canal aparecem aqui.</div>')
       // ── os números que ficam gravados ───────────────────────────────
-      + _blocoNumerosDaConta(cfg)
+      + _blocoNumerosDaConta(cfg, ehDrop)
       + '</div>';
   }
 
@@ -2195,7 +2236,25 @@
   //   sistema guarda como padrão dele (*"digitamos uma vez e deixamos como
   //   padrão sempre para aquele usuário e ele edita se necessário"*). Ficam
   //   num bloco recolhido porque são números que não se mexe todo dia.
-  function _blocoNumerosDaConta(cfg) {
+  // ══════════════════════════════════════════════════════════════════
+  // ★★★★★ v33k.3808: OS DOIS QUE PESAM FICAM EM CIMA, E O BLOCO NÃO SE
+  //   RECOLHE MAIS.
+  // ──────────────────────────────────────────────────────────────────
+  // Pedido dele em 09/12, com o print da aba: *"Só quero que esteja em cima
+  // mas claro e visível para o usuário, tanto o custo fixo quanto o imposto.
+  // As demais informações podem ficar embaixo mesmo mas não precisa de ficar
+  // recolhido, pode ficar normal"*.
+  //
+  // ★★★★ ERAM OS DOIS QUE MAIS MEXEM NA CONTA E OS DOIS QUE MENOS APARECIAM:
+  //   imposto e custo fixo entram direto no `custoTotal`, e estavam atrás de
+  //   um clique, no meio de quatro campos iguais. Quem não abre o bloco
+  //   publica o preço sem saber com que alíquota ele foi calculado.
+  //
+  // ★★★ O RECOLHIDO NASCEU DE UMA RAZÃO QUE NÃO SE SUSTENTOU: *"são números
+  //   que não se mexe todo dia"*. Verdade para o arredondamento; falso para
+  //   a alíquota de quem vende em mais de um regime.
+  // ══════════════════════════════════════════════════════════════════
+  function _blocoNumerosDaConta(cfg, ehDrop) {
     var n = function (id, rotulo, valor, dica) {
       return '<label style="flex:1;min-width:140px;font-size:12px;color:var(--lc-ink-2)">' + rotulo
         + '<input id="' + id + '" class="lc-an-preco-cfg" inputmode="decimal" value="' + esc(valor == null ? '' : String(valor).replace('.', ',')) + '" '
@@ -2204,13 +2263,28 @@
         + (dica ? '<span style="display:block;font-size:11px;color:var(--lc-muted-2);margin-top:3px">' + dica + '</span>' : '')
         + '</label>';
     };
-    return '<details style="border:1px solid var(--lc-border);border-radius:10px;padding:0 14px">'
-      + '<summary style="cursor:pointer;padding:12px 0;font-size:12px;font-weight:800;color:var(--lc-ink-2)">'
-      + 'OS SEUS NÚMEROS, QUE VALEM PARA TODOS OS ANÚNCIOS</summary>'
+    // ★ o mesmo campo, com o destaque de quem decide o preço: rótulo maior,
+    //   caixa maior e o fundo claro que o resto da tela já usa para o que
+    //   pede atenção.
+    var dest = function (id, rotulo, valor, dica) {
+      return '<label style="flex:1;min-width:190px;font-size:13px;font-weight:700;color:var(--lc-ink)">' + rotulo
+        + '<input id="' + id + '" class="lc-an-preco-cfg" inputmode="decimal" value="' + esc(valor == null ? '' : String(valor).replace('.', ',')) + '" '
+        + 'style="display:block;width:100%;margin-top:5px;padding:11px 12px;border:1px solid var(--lc-border-2);'
+        + 'border-radius:8px;font-size:16px;font-weight:700;box-sizing:border-box;background:#fff">'
+        + (dica ? '<span style="display:block;font-size:11.5px;font-weight:400;color:var(--lc-muted-2);margin-top:4px">' + dica + '</span>' : '')
+        + '</label>';
+    };
+    return '<div style="border:1px solid var(--lc-border);border-radius:10px;padding:0 14px">'
+      + '<div style="padding:12px 0;font-size:12px;font-weight:800;color:var(--lc-ink-2)">'
+      + 'OS SEUS NÚMEROS, QUE VALEM PARA TODOS OS ANÚNCIOS</div>'
+      // ★★ EM CIMA, e com destaque: são os que entram direto no custo.
       + '<div style="display:flex;gap:12px;flex-wrap:wrap;padding-bottom:14px">'
-      +   n('lcAnImposto', 'Imposto (%)', cfg.imposto, 'Sua alíquota. No Simples costuma ficar entre 4% e 12%.')
+      +   dest('lcAnImposto', 'Imposto (%)', cfg.imposto, 'Sua alíquota. No Simples costuma ficar entre 4% e 12%.')
+      +   (ehDrop ? '' : dest('lcAnCustoFixo', 'Custo fixo por venda (R$)', cfg.custoFixo, 'Embalagem, deslocamento, o que for por pedido.'))
+      + '</div>'
+      // ★ embaixo, no tamanho de sempre
+      + '<div style="display:flex;gap:12px;flex-wrap:wrap;padding-bottom:14px">'
       +   n('lcAnFrete', 'Frete por venda (R$)', cfg.frete, 'O que sobra para você pagar do envio.')
-      +   n('lcAnCustoFixo', 'Custo fixo por venda (R$)', cfg.custoFixo, 'Embalagem, deslocamento, o que for por pedido.')
       +   n('lcAnAcrescimo', 'Preço de venda acima da promoção (%)', cfg.acrescimoCheio, 'O padrão é 30%.')
       + '</div>'
       + '<div style="padding-bottom:14px">'
@@ -2223,7 +2297,7 @@
       + '</div>'
       + '<div style="font-size:11.5px;color:var(--lc-muted-2);padding-bottom:14px">'
       + 'Estes números ficam guardados e já vêm preenchidos no próximo anúncio.</div>'
-      + '</details>';
+      + '</div>';
   }
 
   function etapaConferencia() {
