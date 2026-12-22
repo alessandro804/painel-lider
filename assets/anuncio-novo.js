@@ -75,7 +75,7 @@
   //   aviso, e que o `qa_carimbos_coerentes` confere SETE carimbos e este e o
   //   OITAVO, fora da lista dele. Enquanto a lista nao for oito, so a S2 pega,
   //   e so quando alguem a roda.
-  var LEVA = 'v33k.4117-limite-de-senha';
+  var LEVA = 'v33k.4118-seis-frentes-juntas';
   window.LC_ANUNCIO_NOVO_LEVA = LEVA;
 
   var API = '/api/anuncio-rascunhos';
@@ -453,6 +453,63 @@
     if (depois) depois.focus();
   }
 
+  // ★★ A ORDEM DOS VALORES É A ORDEM DA GRADE: `combinacoes()` anda por
+  //   `valores`, e é ela que o produto grava. O SKU, o preço, o estoque e as
+  //   fotos são guardados pelo NOME do valor, então mudar a ordem não troca
+  //   dado de linha nenhuma.
+  function moverValor(indice, de, para) {
+    var v = variacoes()[indice];
+    var vals = v && v.valores;
+    if (!vals || de === para || !(de in vals) || !(para in vals)) return false;
+    vals.splice(para, 0, vals.splice(de, 1)[0]);
+    marcarSujo();
+    return true;
+  }
+
+  // ★ `pointer` e não `dragstart`: o arrastar nativo do navegador não funciona no
+  //   dedo. O balão anda na tela enquanto é arrastado, e a etapa só é
+  //   redesenhada ao soltar, porque redesenhar no meio mata o arrasto.
+  function ligarArrasteDosChips() {
+    Array.prototype.forEach.call(document.querySelectorAll('.lc-an-chip'), function (chip) {
+      chip.addEventListener('pointerdown', function (ev) {
+        if (ev.button || (ev.target.closest && ev.target.closest('.lc-an-tirar-valor'))) return;
+        ev.preventDefault();
+        // o campo de valor com texto pendente se guarda (e redesenha a etapa) ao
+        // perder o foco. Ele sai do foco ANTES de o arrasto começar.
+        var foco = document.activeElement;
+        if (foco && foco.classList && foco.classList.contains('lc-an-novo-valor') && foco.value.trim()) { foco.blur(); return; }
+        var caixa = chip.parentNode;
+        var de = Number(chip.dataset.valor);
+        chip.style.opacity = '.55';
+        chip.style.cursor = 'grabbing';
+        var mover = function (e) {
+          if (e.pointerId !== ev.pointerId) return;
+          var alvo = document.elementFromPoint(e.clientX, e.clientY);
+          alvo = alvo && alvo.closest ? alvo.closest('.lc-an-chip') : null;
+          if (!alvo || alvo === chip || alvo.parentNode !== caixa) return;
+          // só passa do meio do vizinho em diante: sem isso, dois balões de
+          // larguras diferentes ficam trocando de lugar sem parar
+          var r = alvo.getBoundingClientRect();
+          var depois = !!(chip.compareDocumentPosition(alvo) & 4);
+          var passou = depois ? e.clientX > r.left + r.width / 2 : e.clientX < r.left + r.width / 2;
+          if (passou) caixa.insertBefore(chip, depois ? alvo.nextSibling : alvo);
+        };
+        var soltar = function (e) {
+          if (e.pointerId !== ev.pointerId) return;
+          document.removeEventListener('pointermove', mover);
+          document.removeEventListener('pointerup', soltar);
+          document.removeEventListener('pointercancel', soltar);
+          var para = Array.prototype.indexOf.call(caixa.querySelectorAll('.lc-an-chip'), chip);
+          if (e.type === 'pointerup') moverValor(Number(chip.dataset.var), de, para);
+          desenharEtapa();
+        };
+        document.addEventListener('pointermove', mover);
+        document.addEventListener('pointerup', soltar);
+        document.addEventListener('pointercancel', soltar);
+      });
+    });
+  }
+
   function sincronizarCombinacoes() {
     var atuais = combinacoes().map(rotuloCombinacao);
     if (!estado.dados.combinacoes || typeof estado.dados.combinacoes !== 'object') {
@@ -556,7 +613,7 @@
     if (sincronizarCombinacoes()) marcarSujo();
     var linhas = vs.map(function (v, i) {
       var chips = (v.valores || []).map(function (valor, k) {
-        return '<span style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:999px;padding:4px 10px;font-size:13px;margin:0 6px 6px 0">'
+        return '<span class="lc-an-chip" data-var="' + i + '" data-valor="' + k + '" title="Arraste para mudar a ordem" style="display:inline-flex;align-items:center;gap:6px;background:#f1f5f9;border-radius:999px;padding:4px 10px;font-size:13px;margin:0 6px 6px 0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none">'
           + esc(valor)
           + '<button data-var="' + i + '" data-valor="' + k + '" class="lc-an-tirar-valor" style="border:0;background:transparent;cursor:pointer;color:var(--lc-muted-2);font-size:14px;line-height:1">x</button>'
           + '</span>';
@@ -567,7 +624,10 @@
         + 'style="flex:1;padding:8px 10px;border:1px solid var(--lc-border-2);border-radius:8px;font-size:14px">'
         + '<button class="lc-an-tirar-var" data-var="' + i + '" style="border:1px solid var(--lc-danger-soft);background:#fff;color:var(--lc-danger);border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px">Remover</button>'
         + '</div>'
-        + '<div>' + chips + '</div>'
+        + '<div class="lc-an-chips">' + chips + '</div>'
+        + ((v.valores || []).length > 1
+          ? '<div style="font-size:11.5px;color:var(--lc-muted-2);margin:0 0 2px">Arraste os valores para colocar na ordem certa. É a ordem em que eles aparecem no anúncio.</div>'
+          : '')
         + '<input class="lc-an-novo-valor" data-var="' + i + '" placeholder="Digite os valores separados por vírgula, ou um por vez com Enter" '
         + 'style="width:100%;padding:8px 10px;border:1px dashed var(--lc-border-2);border-radius:8px;font-size:13px;margin-top:6px">'
         + '</div>';
@@ -2909,6 +2969,8 @@
         guardarValores(Number(el.dataset.var), el.value, { semFoco: true });
       });
     });
+
+    ligarArrasteDosChips();
 
     Array.prototype.forEach.call(document.querySelectorAll('.lc-an-tirar-valor'), function (el) {
       el.addEventListener('click', function () {
