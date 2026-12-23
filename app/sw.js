@@ -7,14 +7,23 @@ const INICIO = new URL('./', self.location.href).href;
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
+// Com o Lider 10 aberto o aviso sai do mesmo jeito. No Chrome do Android ele so toca e poe o icone no alto, sem descer o
+// cartao, entao a tela que esta a vista tambem recebe a venda e a mostra (ela decide se precisa).
+async function contarATelaAberta(a) {
+  if (!a.titulo) return;
+  const abas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const aba = abas.find((c) => c.url.startsWith(INICIO) && c.visibilityState === 'visible');
+  if (aba) aba.postMessage({ tipo: 'lc-chegou', titulo: a.titulo, corpo: a.corpo || '', url: a.url || '', marca: a.marca || '' });
+}
+
 self.addEventListener('push', (e) => {
   let a = {};
   try { a = e.data.json(); } catch (_) {}
   // aviso sem texto tambem aparece: o navegador desliga quem recebe e nao mostra
-  e.waitUntil(self.registration.showNotification(a.titulo || 'Lider 10', {
+  e.waitUntil(Promise.all([self.registration.showNotification(a.titulo || 'Lider 10', {
     body: a.corpo || 'Toque para abrir.', icon: INICIO + 'icone-192.png', badge: INICIO + 'aviso-96.png', lang: 'pt-BR',
     tag: a.marca || undefined, renotify: false, data: { url: a.url || INICIO },
-  }));
+  }), contarATelaAberta(a)]));
 });
 
 self.addEventListener('notificationclick', (e) => {
