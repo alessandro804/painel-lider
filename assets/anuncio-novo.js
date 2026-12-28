@@ -75,7 +75,7 @@
   //   aviso, e que o `qa_carimbos_coerentes` confere SETE carimbos e este e o
   //   OITAVO, fora da lista dele. Enquanto a lista nao for oito, so a S2 pega,
   //   e so quando alguem a roda.
-  var LEVA = 'v33k.4263-a-nota-em-lote-continua';
+  var LEVA = 'v33k.4264-as-vendas-na-porta';
   window.LC_ANUNCIO_NOVO_LEVA = LEVA;
 
   var API = '/api/anuncio-rascunhos';
@@ -2444,10 +2444,12 @@
       //   não, sem ninguém ter pedido isso.
       + ((typeof window !== 'undefined' && window.lcAnuncioNovoFila)
         ? ''
-        : '<button id="lcAnSoSalvar"' + (podeEnviar ? '' : ' disabled')
+        // ★★★★★ 28/12: ESTE NÃO PEDE DESTINO. Ele nascia travado sem uma loja escolhida, justamente na saída de quem não quer
+        //   loja nenhuma, e sem dizer por quê (vídeo de uma cliente: "eu já criei umas três vezes, mas não tá ficando salvo").
+        //   Faltou o nome ou o preço, o toque responde o que falta, em vez de não fazer nada.
+        : '<button id="lcAnSoSalvar"' + (estado.enviando ? ' disabled' : '')
           + ' style="margin-top:14px;margin-left:10px;border:1px solid var(--lc-border-2);background:#fff;'
-          + 'color:var(--lc-ink-2);border-radius:8px;padding:11px 20px;'
-          + (podeEnviar ? 'cursor:pointer' : 'cursor:not-allowed') + ';font-size:14px;font-weight:700">'
+          + 'color:var(--lc-ink-2);border-radius:8px;padding:11px 20px;cursor:pointer;font-size:14px;font-weight:700">'
           + 'Salvar só no sistema</button>')
       + '<div style="font-size:11px;color:var(--lc-muted-2);margin-top:8px">'
       + (_rotuloAcaoFinal() === 'Próximo produto'
@@ -2584,8 +2586,18 @@
   // ★★ E O PRODUTO NASCE IGUAL NOS DOIS CAMINHOS: mesmo rascunho, mesma
   //   criacao, mesmo cache. O que muda e so o que acontece DEPOIS.
   // ════════════════════════════════════════════════════════════════
+  /** O mínimo para o produto existir. O preço por variação é conferido pela rota, que também sabe o que dá para deduzir. */
+  function oQueFaltaParaSalvar() {
+    var d = estado.dados, falta = [];
+    if (!String(d.nome || '').trim()) falta.push('o nome');
+    if (!combinacoes().length && !(numBR(d.preco) > 0)) falta.push('o preço com nota');
+    return falta.length ? 'Falta ' + falta.join(' e ') + '. Preencha na etapa Produto e salve de novo.' : '';
+  }
+
   async function entregarParaExportacao(opcoes) {
     var soSalvar = !!(opcoes && opcoes.soSalvar === true);
+    var falta = soSalvar ? oQueFaltaParaSalvar() : '';
+    if (falta) { estado.envioErro = falta; desenharEtapa(); avisar(falta); return; }
     estado.enviando = true;
     estado.envioErro = null;
     desenharEtapa();
@@ -2681,7 +2693,7 @@
       if (soSalvar && !(typeof window !== 'undefined' && window.lcAnuncioNovoFila)) {
         fechar();
         if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-          window.showToast('Produto salvo no sistema. Ele esta em Anuncios, sem anuncio vinculado.');
+          window.showToast('Produto salvo no sistema. Ele está em Anúncios, sem anúncio vinculado.');
         }
         estado.enviando = false;
         return;
@@ -2807,6 +2819,9 @@
     var b = document.getElementById('lcAnSalvar');
     if (b) {
       b.addEventListener('click', async function () {
+        // ★★★★ 28/12: o rascunho sozinho não aparece em lugar nenhum do painel e some em 72 horas. Quem tocava aqui sem ter criado o
+        //   produto lia "Rascunho salvo" e não achava nada depois. Agora ele vira produto, em Anúncios, e o rascunho segue ligado a ele.
+        if (!estado.dados.produtoIdCriado && !window.lcAnuncioNovoFila) { entregarParaExportacao({ soSalvar: true }); return; }
         estado.sujo = true;
         await salvar({ forcar: true });
         if (!estado.erro) { toast('Rascunho salvo.'); fechar(); }
