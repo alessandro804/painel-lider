@@ -75,7 +75,7 @@
   //   aviso, e que o `qa_carimbos_coerentes` confere SETE carimbos e este e o
   //   OITAVO, fora da lista dele. Enquanto a lista nao for oito, so a S2 pega,
   //   e so quando alguem a roda.
-  var LEVA = 'v33k.4317-anuncios-do-magalu';
+  var LEVA = 'v33k.4318-sem-o-numero-da-loja';
   window.LC_ANUNCIO_NOVO_LEVA = LEVA;
 
   var API = '/api/anuncio-rascunhos';
@@ -1371,7 +1371,7 @@
       estado.destinos = estado.destinos.concat([{
         lojaId: Number(id),
         canal: String(loja.marketplace || '').toLowerCase(),
-        nome: loja.nome || ('Loja ' + id),
+        nome: loja.nome || 'Loja sem nome',
         resultado: 'pendente',
       }]);
     }
@@ -1425,7 +1425,7 @@
             + '<input type="checkbox" class="lc-an-destino" data-loja="' + esc(id) + '"'
             + (marcado(id) ? ' checked' : '') + '>'
             + (LOGOS[c] ? '<img src="../assets/' + LOGOS[c] + '" alt="" style="width:16px;height:16px;object-fit:contain">' : '')
-            + '<span style="font-size:14px;color:var(--lc-ink)">' + esc(l.nome || ('Loja ' + id)) + '</span>'
+            + '<span style="font-size:14px;color:var(--lc-ink)">' + esc(l.nome || 'Loja sem nome') + '</span>'
             + '</label>';
         }).join('')
         + '</div>';
