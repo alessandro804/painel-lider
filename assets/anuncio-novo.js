@@ -75,7 +75,7 @@
   //   aviso, e que o `qa_carimbos_coerentes` confere SETE carimbos e este e o
   //   OITAVO, fora da lista dele. Enquanto a lista nao for oito, so a S2 pega,
   //   e so quando alguem a roda.
-  var LEVA = 'v33k.4329-sem-internet-e-sessao';
+  var LEVA = 'v33k.4330-exportacao-em-movimento';
   window.LC_ANUNCIO_NOVO_LEVA = LEVA;
 
   var API = '/api/anuncio-rascunhos';
@@ -1349,13 +1349,9 @@
     var r = await fetch(base() + '/api/marketplaces/lojas', { headers: cabecalhos() });
     var j = await r.json();
     if (!j || !j.ok) throw new Error((j && j.erro) || 'Não consegui carregar suas lojas.');
-    // Só entra loja que publica anúncio. O Frente de Caixa é loja de verdade e
-    // não tem para onde exportar.
-    cacheLojas = (j.lojas || []).filter(function (l) {
-      var mk = String(l.marketplace || '').toLowerCase();
-      // v33k.2639: a loja Drop agrupa vendas de Drop: tambem nao e destino
-      return mk && mk !== 'pdv' && mk !== 'dropshipping';
-    });
+    // Só entra loja que publica anúncio (`lcLojaPublica`): balcão, Drop, a loja dos
+    // pedidos da API e a loja virtual própria não têm para onde exportar.
+    cacheLojas = (j.lojas || []).filter(window.lcLojaPublica);
     return cacheLojas;
   }
 
@@ -1394,12 +1390,12 @@
       if (!porCanal[c]) porCanal[c] = [];
       porCanal[c].push(l);
     });
-    var NOMES = { shopee: 'Shopee', mercadolivre: 'Mercado Livre', tiktok: 'TikTok Shop', shein: 'Shein', temu: 'Temu' };
+    var NOMES = { shopee: 'Shopee', mercadolivre: 'Mercado Livre', tiktok: 'TikTok Shop', shein: 'Shein', temu: 'Temu', magalu: 'Magalu', nuvemshop: 'Nuvemshop' };
     // ★ v33k.2219: as logos que o painel já usa, no mesmo caminho. Pedido de
     //   01/09: "em destino preciso que tenha a logo de cada marketplace na
     //   frente do nome e uma barra de pesquisa".
     var LOGOS = { shopee: 'mkt-shopee.png', mercadolivre: 'mkt-ml.png',
-      tiktok: 'mkt-tiktok.png', shein: 'mkt-shein.png' };
+      tiktok: 'mkt-tiktok.png', shein: 'mkt-shein.png', temu: 'mkt-temu.png', magalu: 'mkt-magalu.png', nuvemshop: 'mkt-nuvemshop.png' };
     var termo = String(estado.buscaLoja || '').trim().toLowerCase();
     var blocos = Object.keys(porCanal).sort().map(function (c) {
       // Ordem alfabética dentro do canal, e não a ordem de integração.
@@ -1800,7 +1796,7 @@
       return '<div class="lc-an-etapa"><p style="color:var(--lc-muted)">'
         + 'Escolha os destinos primeiro. A ficha depende de quais canais você vai publicar.</p></div>';
     }
-    var NOMES = { shopee: 'Shopee', mercadolivre: 'Mercado Livre', tiktok: 'TikTok Shop', shein: 'Shein', temu: 'Temu' };
+    var NOMES = { shopee: 'Shopee', mercadolivre: 'Mercado Livre', tiktok: 'TikTok Shop', shein: 'Shein', temu: 'Temu', magalu: 'Magalu', nuvemshop: 'Nuvemshop' };
     var atual = estado.canalAba && canais.indexOf(estado.canalAba) >= 0 ? estado.canalAba : canais[0];
     estado.canalAba = atual;
 
