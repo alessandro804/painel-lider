@@ -75,7 +75,7 @@
   //   aviso, e que o `qa_carimbos_coerentes` confere SETE carimbos e este e o
   //   OITAVO, fora da lista dele. Enquanto a lista nao for oito, so a S2 pega,
   //   e so quando alguem a roda.
-  var LEVA = 'v33k.4347-o-gasto-com-ia';
+  var LEVA = 'v33k.4348-anuncio-lido-ja-preenchido';
   window.LC_ANUNCIO_NOVO_LEVA = LEVA;
 
   var API = '/api/anuncio-rascunhos';
@@ -588,6 +588,18 @@
       + esc(d.descricao || '') + '</textarea>'
       + '</label>'
       + sugestaoDoCampo('descricao');
+
+    // O que veio da extensão: o que conferir antes de publicar, e a ficha lida na página.
+    var rf = d.referencia && d.referencia.titulo ? d.referencia : null;
+    var ref = rf ? '<div id="lcAnReferencia" style="border:1px solid var(--lc-border);border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:13px;line-height:1.5;color:var(--lc-ink-2);overflow-wrap:anywhere">'
+      + '<b>Preenchido a partir de:</b> ' + esc(rf.titulo)
+      + (typeof rf.preco === 'number' ? '<br>Preço dele: R$ ' + esc(rf.preco.toFixed(2).replace('.', ',')) : '')
+      + (rf.vendidos ? '<br>Vendidos, como o canal mostra: ' + esc(rf.vendidos) : '')
+      + '<br>Falta o seu estoque. Para não repetir o anúncio dele, use o botão da IA no nome e na descrição, e troque as fotos que não forem suas.'
+      + ((rf.ficha || []).length ? '<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700">Ficha técnica lida (' + rf.ficha.length + ')</summary>'
+        + rf.ficha.map(function (x) { return '<div style="margin-top:4px">' + esc(x.nome) + ': ' + esc(x.valor) + '</div>'; }).join('') + '</details>' : '')
+      + '</div>' : '';
+    identificacao = ref + identificacao;
 
     return '<div class="lc-an-etapa">'
       + identificacao + escolha + blocoVar + termos + descricao
@@ -1650,6 +1662,13 @@
         vistos[chave] = true;
         saida.push({ nome: String(nome).slice(0, 60), valor: String(valor).slice(0, 60) });
       });
+    });
+    // A ficha lida na página pela extensão é fato sobre o produto: a IA usa para preencher os campos do canal.
+    ((estado.dados.referencia || {}).ficha || []).forEach(function (x) {
+      var chave = String((x && x.nome) || '').toLowerCase();
+      if (!chave || !x.valor || vistos[chave]) return;
+      vistos[chave] = true;
+      saida.push({ nome: String(x.nome).slice(0, 60), valor: String(x.valor).slice(0, 60) });
     });
     return saida.slice(0, 25);
   }
@@ -3912,6 +3931,16 @@
         if (!estado.destinos.length) {
           var _h = _destinosHerdados();
           if (_h) estado.destinos = _h.map(function (d) { return Object.assign({}, d, { resultado: 'pendente' }); });
+        }
+        // Veio da extensão e a pessoa tem uma loja só naquele canal: já vem marcada.
+        // Uma vez só, para não marcar de novo a loja que ela desmarcou.
+        var _ref = estado.dados.referencia;
+        if (!estado.destinos.length && _ref && !_ref.lojaVista) {
+          try {
+            var _doCanal = (await carregarLojas()).filter(function (l) { return String(l.marketplace || '').toLowerCase() === _ref.canal; });
+            _ref.lojaVista = true;
+            if (_doCanal.length === 1) alternarDestino(_doCanal[0]);
+          } catch (e) { /* a etapa Destinos carrega de novo */ }
         }
         // Rascunho salvo antes da v33k.2210 pode apontar para a etapa
         // 'variacoes', que deixou de existir: cai no produto, onde elas moram
